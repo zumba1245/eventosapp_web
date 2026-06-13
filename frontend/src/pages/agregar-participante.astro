@@ -1,0 +1,310 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Agregar participante">
+  <main class="max-w-xl mx-auto px-6 py-10">
+    <header class="mb-6">
+      <a href="/" class="text-sm text-neutral-400 hover:text-neutral-900 transition">← Volver</a>
+      <h1 class="text-2xl font-semibold tracking-tight mt-3 text-balance">Agregar participante</h1>
+      <p id="evento-titulo" class="text-neutral-400 mt-1 text-sm text-pretty">Cargando evento...</p>
+    </header>
+
+    <form id="form-participante" class="p-6 rounded-xl ring-1 ring-black/5 space-y-4">
+      <section class="space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-medium">Participante</h2>
+            <p class="text-xs text-neutral-400 mt-1 text-pretty">
+              Cada participante puede registrar compras de tickets del evento
+            </p>
+          </div>
+        </div>
+
+        <div id="participantes-list" class="space-y-4"></div>
+      </section>
+
+      <div id="mensaje" class="hidden p-3 rounded-lg text-sm"></div>
+
+      <div class="flex gap-3 pt-2">
+        <button
+          id="btn-submit"
+          type="submit"
+          class="flex-1 bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded-lg text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Agregar participante
+        </button>
+        <a
+          href="/"
+          class="px-3 py-2 ring-1 ring-black/10 rounded-lg text-sm hover:bg-neutral-50 transition"
+        >
+          Cancelar
+        </a>
+      </div>
+    </form>
+
+    <template id="participante-template">
+      <div class="participante-card rounded-xl border border-neutral-950/5 bg-neutral-50/70 p-4 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex-1">
+            <span class="text-xs font-medium text-neutral-500">Nombre del participante</span>
+            <input
+              type="text"
+              class="participante-nombre mt-1 w-full rounded-lg ring-1 ring-black/10 bg-white px-3 py-2 text-sm focus:outline-2 focus:outline-rose-600 -outline-offset-1"
+              placeholder="Ej: Ana Torres"
+              maxlength="100"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-medium">Compras de tickets</h3>
+              <p class="text-xs text-neutral-400 mt-1">Selecciona tickets existentes del evento.</p>
+            </div>
+            <button
+              type="button"
+              class="btn-add-compra shrink-0 px-3 py-2 text-sm rounded-lg ring-1 ring-black/10 hover:bg-white transition"
+            >
+              + Agregar compra
+            </button>
+          </div>
+
+          <div class="compras-list space-y-3"></div>
+          <p class="text-xs text-neutral-500">
+            Total del participante:
+            <span class="participante-total font-medium text-neutral-700">S/ 0.00</span>
+          </p>
+        </div>
+      </div>
+    </template>
+
+    <template id="compra-template">
+      <div class="compra-row grid gap-3 rounded-xl border border-neutral-950/5 bg-white p-4 md:grid-cols-[1.6fr_1fr_1fr_auto]">
+        <div>
+          <span class="text-xs font-medium text-neutral-500">Ticket</span>
+          <select
+            class="compra-ticket-tipo mt-1 w-full rounded-lg ring-1 ring-black/10 bg-white px-3 py-2 text-sm focus:outline-2 focus:outline-rose-600 -outline-offset-1"
+            required
+          >
+            <option value="">Selecciona un ticket del evento</option>
+          </select>
+        </div>
+        <div>
+          <span class="text-xs font-medium text-neutral-500">Precio unitario</span>
+          <input
+            type="number"
+            class="compra-precio-unitario mt-1 w-full rounded-lg ring-1 ring-black/10 bg-white px-3 py-2 text-sm focus:outline-2 focus:outline-rose-600 -outline-offset-1"
+            placeholder="35"
+            min="0.01"
+            step="0.01"
+            required
+          />
+        </div>
+        <div>
+          <span class="text-xs font-medium text-neutral-500">Cantidad</span>
+          <input
+            type="number"
+            class="compra-cantidad mt-1 w-full rounded-lg ring-1 ring-black/10 bg-white px-3 py-2 text-sm focus:outline-2 focus:outline-rose-600 -outline-offset-1"
+            placeholder="1"
+            min="1"
+            step="1"
+            required
+          />
+        </div>
+        <div class="flex items-end">
+          <button
+            type="button"
+            class="btn-remove-compra w-full rounded-lg px-3 py-2 text-sm text-neutral-500 ring-1 ring-black/10 transition hover:text-red-600 hover:ring-red-600/20"
+          >
+            Quitar
+          </button>
+        </div>
+      </div>
+    </template>
+  </main>
+
+  <script>
+    import { obtenerEvento, actualizarEvento } from '../lib/api.js';
+
+    const url = new URL(window.location.href);
+    const eventoId = url.searchParams.get('id');
+    const form = document.getElementById('form-participante');
+    const msg = document.getElementById('mensaje');
+    const submitBtn = document.getElementById('btn-submit');
+    const eventoTitulo = document.getElementById('evento-titulo');
+    const participantesList = document.getElementById('participantes-list');
+    const participanteTemplate = document.getElementById('participante-template');
+    const compraTemplate = document.getElementById('compra-template');
+
+    let evento = null;
+
+    const showMessage = (variant, text) => {
+      const styles = {
+        error:
+          'p-3 rounded-lg text-sm bg-red-50 text-red-700 ring-1 ring-red-600/10',
+        success:
+          'p-3 rounded-lg text-sm bg-green-50 text-green-700 ring-1 ring-green-600/10',
+      };
+      msg.className = styles[variant] || styles.error;
+      msg.textContent = text;
+    };
+
+    const clearMessage = () => {
+      msg.className = 'hidden';
+      msg.textContent = '';
+    };
+
+    const moneyFormatter = new Intl.NumberFormat('es-PE', {
+      style: 'currency',
+      currency: 'PEN',
+      minimumFractionDigits: 2,
+    });
+
+    const money = (value) => moneyFormatter.format(Number(value ?? 0));
+
+    const renderCompra = (parent, compra = {}) => {
+      const clone = compraTemplate.content.cloneNode(true);
+      const row = clone.querySelector('.compra-row');
+
+      const selectTicket = row.querySelector('.compra-ticket-tipo');
+      const precioInput = row.querySelector('.compra-precio-unitario');
+      const cantidadInput = row.querySelector('.compra-cantidad');
+      const btnRemove = row.querySelector('.btn-remove-compra');
+
+      if (evento.tickets) {
+        evento.tickets.forEach((ticket) => {
+          const option = document.createElement('option');
+          option.value = ticket.tipo;
+          option.textContent = `${ticket.tipo} (${money(ticket.precio)})`;
+          selectTicket.appendChild(option);
+        });
+      }
+
+      if (compra.ticket_tipo) selectTicket.value = compra.ticket_tipo;
+      if (compra.precio_unitario) precioInput.value = compra.precio_unitario;
+      if (compra.cantidad) cantidadInput.value = compra.cantidad;
+
+      const updateParentTotal = () => {
+        const card = row.closest('.participante-card');
+        let total = 0;
+        card.querySelectorAll('.compra-row').forEach((r) => {
+          const precio = parseFloat(r.querySelector('.compra-precio-unitario').value) || 0;
+          const cant = parseInt(r.querySelector('.compra-cantidad').value) || 0;
+          total += precio * cant;
+        });
+        card.querySelector('.participante-total').textContent = money(total);
+      };
+
+      selectTicket.addEventListener('change', () => {
+        const ticket = evento.tickets.find((t) => t.tipo === selectTicket.value);
+        if (ticket) {
+          precioInput.value = ticket.precio;
+          updateParentTotal();
+        }
+      });
+
+      precioInput.addEventListener('input', updateParentTotal);
+      cantidadInput.addEventListener('input', updateParentTotal);
+
+      btnRemove.addEventListener('click', () => {
+        row.remove();
+        updateParentTotal();
+      });
+
+      parent.appendChild(clone);
+    };
+
+    const renderParticipante = (participante = {}) => {
+      const clone = participanteTemplate.content.cloneNode(true);
+      const card = clone.querySelector('.participante-card');
+
+      const nombreInput = card.querySelector('.participante-nombre');
+      const comprasList = card.querySelector('.compras-list');
+      const btnAddCompra = card.querySelector('.btn-add-compra');
+
+      if (participante.nombre) nombreInput.value = participante.nombre;
+
+      btnAddCompra.addEventListener('click', (e) => {
+        e.preventDefault();
+        renderCompra(comprasList);
+      });
+
+      if (participante.ticket_compras) {
+        participante.ticket_compras.forEach((compra) => {
+          renderCompra(comprasList, compra);
+        });
+      } else {
+        renderCompra(comprasList);
+      }
+
+      participantesList.appendChild(clone);
+    };
+
+    const readParticipantes = () =>
+      Array.from(participantesList.querySelectorAll('.participante-card')).map(
+        (card) => ({
+          nombre: card.querySelector('.participante-nombre').value.trim(),
+          ticket_compras: Array.from(card.querySelectorAll('.compra-row')).map(
+            (row) => ({
+              ticket_tipo: row.querySelector('.compra-ticket-tipo').value.trim(),
+              precio_unitario: parseFloat(row.querySelector('.compra-precio-unitario').value),
+              cantidad: parseInt(row.querySelector('.compra-cantidad').value, 10),
+            }),
+          ),
+        }),
+      );
+
+    (async () => {
+      try {
+        if (!eventoId) {
+          throw new Error('Falta el parámetro id del evento');
+        }
+
+        evento = await obtenerEvento(eventoId);
+        eventoTitulo.textContent = `Evento: ${evento.titulo}`;
+        renderParticipante();
+      } catch (err) {
+        showMessage('error', err.message);
+        eventoTitulo.textContent = 'Error al cargar evento';
+      }
+    })();
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearMessage();
+      submitBtn.disabled = true;
+
+      try {
+        const participantes = readParticipantes();
+
+        if (!participantes[0].nombre) {
+          throw new Error('El nombre del participante es requerido');
+        }
+
+        if (!participantes[0].ticket_compras || participantes[0].ticket_compras.length === 0) {
+          throw new Error('Debes agregar al menos una compra de ticket');
+        }
+
+        const eventoActualizado = { ...evento };
+        if (!eventoActualizado.participantes) {
+          eventoActualizado.participantes = [];
+        }
+        eventoActualizado.participantes.push(participantes[0]);
+
+        await actualizarEvento(eventoId, eventoActualizado);
+
+        showMessage('success', '✓ Participante agregado exitosamente');
+        setTimeout(() => {
+          window.location.href = '/';
+        }, 1500);
+      } catch (err) {
+        showMessage('error', err.message);
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</Layout>

@@ -1,0 +1,311 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { listarEventos } from '../lib/api.js';
+
+let eventos = [];
+let error = null;
+
+try {
+  eventos = await listarEventos();
+} catch (e) {
+  error = e.message;
+}
+
+const fmt = (iso) =>
+  new Date(iso).toLocaleString('es-PE', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+const money = (value) =>
+  new Intl.NumberFormat('es-PE', {
+    style: 'currency',
+    currency: 'PEN',
+    minimumFractionDigits: 2,
+  }).format(Number(value ?? 0));
+
+const totalTickets = (tickets = []) =>
+  tickets.reduce((total, ticket) => total + Number(ticket.cantidad ?? 0), 0);
+
+const totalCompras = (compras = []) =>
+  compras.reduce((total, compra) => total + Number(compra.cantidad ?? 0), 0);
+
+// Cálculos de métricas del dashboard
+const totalRecaudacion = eventos.reduce((total, ev) => {
+  const recaudacionEvento = ev.participantes?.reduce((sum, p) => sum + Number(p.total_pagado ?? 0), 0) || 0;
+  return total + recaudacionEvento;
+}, 0);
+
+const totalParticipantes = eventos.reduce((total, ev) => {
+  return total + (ev.participantes?.length || 0);
+}, 0);
+---
+
+<Layout title="Eventos">
+  {error && (
+    <div class="max-w-5xl mx-auto px-6 pt-6">
+      <div class="bg-red-50 ring-1 ring-red-600/10 text-red-700 p-4 rounded-lg">
+        <p class="font-medium">Error al conectar con la API: {error}</p>
+        <p class="text-sm mt-1 text-pretty">¿Está corriendo el backend en http://localhost:8000?</p>
+      </div>
+    </div>
+  )}
+
+  <main class="max-w-5xl mx-auto px-6 py-10">
+    <header class="flex justify-between items-center mb-8">
+      <div>
+        <h1 class="text-3xl font-semibold tracking-tight text-balance">Eventos</h1>
+        <p class="text-neutral-400 mt-1 text-sm text-pretty">
+          {eventos.length} evento{eventos.length !== 1 ? 's' : ''} registrado{eventos.length !== 1 ? 's' : ''}
+        </p>
+      </div>
+      <a
+        href="/nuevo"
+        class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded-lg text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+      >
+        + Nuevo evento
+      </a>
+    </header>
+
+    {/* Tarjetas de Métricas */}
+    <div class="grid grid-cols-3 gap-2 mb-6">
+      <div class="rounded-lg bg-gradient-to-br from-emerald-50 to-green-50 p-2.5 ring-1 ring-emerald-200">
+        <div class="flex items-start justify-between">
+          <div>
+            <span class="text-xs text-emerald-600 font-bold uppercase block">💰 Recaudación Total</span>
+            <span class="text-lg font-bold text-emerald-700 mt-1 block">{money(totalRecaudacion)}</span>
+          </div>
+          <span class="text-2xl">💵</span>
+        </div>
+      </div>
+
+      <div class="rounded-lg bg-gradient-to-br from-blue-50 to-cyan-50 p-2.5 ring-1 ring-blue-200">
+        <div class="flex items-start justify-between">
+          <div>
+            <span class="text-xs text-blue-600 font-bold uppercase block">🎉 Eventos Totales</span>
+            <span class="text-lg font-bold text-blue-700 mt-1 block">{eventos.length}</span>
+          </div>
+          <span class="text-2xl">📊</span>
+        </div>
+      </div>
+
+      <div class="rounded-lg bg-gradient-to-br from-purple-50 to-pink-50 p-2.5 ring-1 ring-purple-200">
+        <div class="flex items-start justify-between">
+          <div>
+            <span class="text-xs text-purple-600 font-bold uppercase block">👥 Participantes</span>
+            <span class="text-lg font-bold text-purple-700 mt-1 block">{totalParticipantes}</span>
+          </div>
+          <span class="text-2xl">👨‍🎓</span>
+        </div>
+      </div>
+    </div>
+
+    {eventos.length === 0 && !error && (
+      <div class="ring-1 ring-black/5 rounded-xl p-12 text-center">
+        <p class="text-neutral-400 text-pretty">Aún no hay eventos. ¡Crea el primero!</p>
+      </div>
+    )}
+
+    <div class="grid md:grid-cols-2 gap-4">
+      {eventos.map((ev) => (
+        <article class="rounded-xl ring-1 ring-black/5 hover:ring-black/10 transition overflow-hidden bg-white" data-id={ev.id}>
+          <div class="p-5 space-y-4">
+            {/* Encabezado: Título y Estado */}
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex-1">
+                <h2 class="text-lg font-bold text-neutral-900 leading-snug">{ev.titulo}</h2>
+              </div>
+              <span class={`shrink-0 text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide ${ev.activo ? 'bg-emerald-100 text-emerald-700 ring-1 ring-emerald-600/30' : 'bg-neutral-100 text-neutral-600 ring-1 ring-neutral-600/20'}`}>
+                {ev.activo ? '✓ Activo' : '✕ Inactivo'}
+              </span>
+            </div>
+
+            {/* Descripción */}
+            <p class="text-neutral-600 text-sm leading-relaxed">{ev.descripcion}</p>
+
+            {/* Grid de Información */}
+            <div class="grid grid-cols-3 gap-0.5 pt-2 border-t border-neutral-200">
+              <div class="rounded bg-blue-50 px-1 py-0.5 text-center ring-1 ring-blue-100">
+                <span class="text-sm block">📅</span>
+                <span class="text-xs text-blue-700 font-semibold block">{fmt(ev.fecha)}</span>
+              </div>
+              <div class="rounded bg-orange-50 px-1 py-0.5 text-center ring-1 ring-orange-100">
+                <span class="text-sm block">📍</span>
+                <span class="text-xs text-orange-700 font-semibold block line-clamp-2">{ev.lugar}</span>
+              </div>
+              <div class="rounded bg-rose-50 px-1 py-0.5 text-center ring-1 ring-rose-100">
+                <span class="text-sm block">👥</span>
+                <span class="text-xs text-rose-700 font-semibold block">{ev.cupo} cupos</span>
+              </div>
+            </div>
+
+          {(ev.organizador || ev.ubicacion || ev.categoria || ev.contacto_email || ev.contacto_telefono || ev.imagen_url) && (
+            <div class="mt-4 space-y-3">
+              <h3 class="text-xs font-medium text-neutral-500">Detalles del evento</h3>
+              
+              <div class="grid grid-cols-2 gap-2">
+                {ev.imagen_url && (
+                  <div class="col-span-2">
+                    <img src={ev.imagen_url} alt="Poster" class="w-full h-32 object-cover rounded-lg ring-1 ring-black/5" />
+                  </div>
+                )}
+                
+                {ev.organizador && (
+                  <div class="rounded-lg bg-white p-3 ring-1 ring-black/5">
+                    <span class="text-xs text-neutral-400 block">👤 Organizador</span>
+                    <span class="text-sm font-medium text-neutral-700 mt-1 block">{ev.organizador}</span>
+                  </div>
+                )}
+                
+                {ev.ubicacion && (
+                  <div class="rounded-lg bg-white p-3 ring-1 ring-black/5">
+                    <span class="text-xs text-neutral-400 block">📍 Ubicación</span>
+                    <div class="flex items-center gap-2 mt-1">
+                      <span class="text-sm font-medium text-neutral-700 flex-1">{ev.ubicacion}</span>
+                      <a 
+                        href={`https://maps.google.com/?q=${encodeURIComponent(ev.ubicacion)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="text-xs bg-rose-100 text-rose-600 hover:bg-rose-200 px-2 py-1 rounded transition"
+                        title="Abrir en Google Maps"
+                      >
+                        🗺️
+                      </a>
+                    </div>
+                  </div>
+                )}
+                
+                {ev.categoria && (
+                  <div class="rounded-lg bg-white p-3 ring-1 ring-black/5">
+                    <span class="text-xs text-neutral-400 block">🎭 Categoría</span>
+                    <span class="text-sm font-medium text-neutral-700 mt-1 block">{ev.categoria}</span>
+                  </div>
+                )}
+                
+                {ev.contacto_email && (
+                  <div class="rounded-lg bg-white p-3 ring-1 ring-black/5">
+                    <span class="text-xs text-neutral-400 block">📧 Email</span>
+                    <a href={`mailto:${ev.contacto_email}`} class="text-sm font-medium text-rose-600 hover:text-rose-700 transition mt-1 block truncate">
+                      {ev.contacto_email}
+                    </a>
+                  </div>
+                )}
+                
+                {ev.contacto_telefono && (
+                  <div class="rounded-lg bg-white p-3 ring-1 ring-black/5">
+                    <span class="text-xs text-neutral-400 block">📞 Teléfono</span>
+                    <a href={`tel:${ev.contacto_telefono}`} class="text-sm font-medium text-rose-600 hover:text-rose-700 transition mt-1 block">
+                      {ev.contacto_telefono}
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          <div class="mt-4 space-y-3">
+            <h3 class="text-xs font-medium text-neutral-500 flex items-center justify-between">
+              <span>🎫 Tickets disponibles</span>
+              <span class="tabular-nums text-rose-600">{totalTickets(ev.tickets)} total</span>
+            </h3>
+
+            {ev.tickets?.length ? (
+              <div class="grid gap-2">
+                {ev.tickets.map((ticket) => (
+                  <div class="rounded-lg bg-gradient-to-r from-rose-50 to-white p-3 ring-1 ring-rose-100/50 border-l-4 border-rose-600">
+                    <div class="flex items-center justify-between gap-3">
+                      <div>
+                        <span class="text-sm font-semibold text-neutral-800 block">{ticket.tipo}</span>
+                        <span class="text-xs text-neutral-500 block mt-1">Cantidad: <span class="font-medium">{ticket.cantidad} disponibles</span></span>
+                      </div>
+                      <div class="text-right">
+                        <span class="text-lg font-bold text-rose-600 block">{money(ticket.precio)}</span>
+                        <span class="text-xs text-neutral-400">por ticket</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p class="text-sm text-neutral-400 text-center py-3">Sin tickets registrados</p>
+            )}
+          </div>
+
+          <div class="mt-4 space-y-3">
+            <h3 class="text-xs font-medium text-neutral-500 flex items-center justify-between">
+              <span>👥 Participantes registrados</span>
+              <div class="flex items-center gap-2">
+                <span class="tabular-nums text-neutral-600">{ev.participantes?.length || 0}</span>
+                <a
+                  href={`/agregar-participante?id=${ev.id}`}
+                  class="text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 px-2 py-1 rounded font-medium transition"
+                >
+                  + Agregar
+                </a>
+              </div>
+            </h3>
+
+            {ev.participantes?.length ? (
+              <div class="space-y-2">
+                {ev.participantes.map((participante) => (
+                  <div class="rounded-lg bg-gradient-to-r from-blue-50 to-white p-3 ring-1 ring-blue-100/50 border-l-4 border-blue-600">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="flex-1">
+                        <span class="text-sm font-semibold text-neutral-800 block">👤 {participante.nombre}</span>
+                        <div class="mt-2 space-y-1">
+                          {participante.ticket_compras?.map((compra) => (
+                            <div class="text-xs text-neutral-600 pl-2 border-l border-blue-200">
+                              <span class="font-medium">{compra.ticket_tipo}</span>
+                              <span class="text-neutral-500"> · {compra.cantidad} × {money(compra.precio_unitario)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div class="text-right">
+                        <span class="text-lg font-bold text-blue-600 block">{money(participante.total_pagado)}</span>
+                        <span class="text-xs text-neutral-400">total</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p class="text-sm text-neutral-400 text-center py-3">Sin participantes registrados</p>
+            )}
+          </div>
+          <div class="mt-2 pt-2 border-t border-neutral-200 flex gap-1.5 justify-start">
+            <a
+              href={`/editar?id=${ev.id}`}
+              class="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold py-0.5 px-2 rounded text-xs transition cursor-pointer"
+            >
+              ✏️ Editar
+            </a>
+            <button 
+              type="button" 
+              class="btn-eliminar bg-red-600 hover:bg-red-700 active:bg-red-800 text-white font-semibold py-0.5 px-2 rounded text-xs transition cursor-pointer" 
+              data-id={ev.id}
+            >
+              🗑️ Eliminar
+            </button>
+          </div>
+        </article>
+      ))}
+    </div>
+  </main>
+
+  <script>
+    import { eliminarEvento } from '../lib/api.js';
+
+    document.querySelectorAll('.btn-eliminar').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const id = (e.currentTarget as HTMLElement).dataset.id;
+        if (!confirm('¿Eliminar este evento?')) return;
+        try {
+          await eliminarEvento(id);
+          window.location.reload();
+        } catch (err) {
+          alert('Error al eliminar: ' + err.message);
+        }
+      });
+    });
+  </script>
+</Layout>
